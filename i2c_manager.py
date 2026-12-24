@@ -51,8 +51,7 @@ def reset_all(dashboard_data, position_data):
         return
     print('Reset de tous les aiguillages...')
     for id, data in dashboard_data.items():
-        if(position_data[id]["inverse"] == 0):
-
+        if (position_data[id]["inverse"] == 0):
             pulse(int(data['i2c'], 16), OLATA, data['spec'])
         else:
             pulse(int(data['i2c'], 16), OLATB, data['spec'])

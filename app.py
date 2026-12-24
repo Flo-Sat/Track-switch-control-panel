@@ -75,4 +75,4 @@ triage_data    = read_triage_data('table_triage.txt')
 if __name__ == '__main__':
     app.layout = components.layout(positions, dashboard_data, triage_data)
     callbacks.register_callbacks(app, positions, dashboard_data, triage_data)
-    app.run(debug=True)
+    app.run(host = '0.0.0.0', debug=False, port = 8050)

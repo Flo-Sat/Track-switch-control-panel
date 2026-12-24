@@ -1,7 +1,7 @@
-import os
-import threading
 import time
 import dash
+import os
+import threading
 from dash import html, Input, Output, State
 import i2c_manager
 from components import STATE_BTN_DROIT, STATE_BTN_DEVIE
@@ -14,48 +14,14 @@ INTER_PULSE_DELAY = 0.5
 def register_callbacks(app, positions, dashboard_data, triage_data):
 
     i2c_manager.init_com(dashboard_data)
-    i2c_manager.reset_all(dashboard_data,positions)
-
-    # --- Redémarrage du programme ---
-    # Le processus se termine avec le code 3, ce qui le fait relancer :
-    #  - par systemd si le service a Restart=always (ou on-failure)
-    #  - par le reloader Werkzeug si app.run(debug=True) (code 3 = "redémarre-moi")
-    @app.callback(
-        Output('restart-info', 'children'),
-        Input('restart-confirm', 'submit_n_clicks'),
-        prevent_initial_call=True
-    )
-    def restart_program(_):
-        def _exit_later():
-            time.sleep(1)  # laisse le temps à la réponse HTTP de partir
-            print('Redémarrage demandé depuis le dashboard')
-            os._exit(3)
-        threading.Thread(target=_exit_later, daemon=True).start()
-        return "Redémarrage en cours… la page se rechargera automatiquement."
-
-    # Côté navigateur : attend que le serveur réponde de nouveau, puis recharge la page
-    app.clientside_callback(
-        """
-        function(n) {
-            if (!n) { return window.dash_clientside.no_update; }
-            setTimeout(function poll() {
-                fetch('/', {cache: 'no-store'})
-                    .then(r => { if (r.ok) { window.location.reload(); } else { throw 0; } })
-                    .catch(() => setTimeout(poll, 1000));
-            }, 4000);
-            return n;
-        }
-        """,
-        Output('restart-dummy', 'data'),
-        Input('restart-confirm', 'submit_n_clicks'),
-        prevent_initial_call=True
-    )
+    i2c_manager.reset_all(dashboard_data, positions)
 
     @app.callback(
         [Output(f'img-{aig_id}', 'src')           for aig_id in positions.keys()] +
         [Output(f'state-btn-{aig_id}', 'children') for aig_id in positions.keys()] +
         [Output(f'state-btn-{aig_id}', 'style')    for aig_id in positions.keys()] +
-        [Output('aiguillages-state', 'data')],
+        [Output('aiguillages-state', 'data'),
+         Output('output-info', 'children')],
         [Input(f'btn-{aig_id}', 'n_clicks')        for aig_id in positions.keys()] +
         [Input(f'state-btn-{aig_id}', 'n_clicks')  for aig_id in positions.keys()] +
         [Input(f'triage-btn-{key}', 'n_clicks')    for key in triage_data.keys()],
@@ -93,7 +59,7 @@ def register_callbacks(app, positions, dashboard_data, triage_data):
 
         if not ctx.triggered:
             images, btn_children, btn_styles = _build_outputs()
-            return images + btn_children + btn_styles + [current_state]
+            return images + btn_children + btn_styles + [current_state, ""]
 
         button_id = ctx.triggered[0]['prop_id'].split('.')[0]
 
@@ -108,6 +74,7 @@ def register_callbacks(app, positions, dashboard_data, triage_data):
                 _pulse_aig(aig_id, target_devie)
                 if i < nb - 1:
                     time.sleep(INTER_PULSE_DELAY)
+            info = f"Route {triage_key} activée ({nb} aiguillages)"
 
         # --- Bouton aiguillage individuel ---
         else:
@@ -118,6 +85,39 @@ def register_callbacks(app, positions, dashboard_data, triage_data):
             current_state[aiguillage_id] = not current_state[aiguillage_id]
             devie = current_state[aiguillage_id]
             _pulse_aig(aiguillage_id, devie)
+            info = f"Aiguillage {aiguillage_id} → {'dévié' if devie else 'droit'}"
 
         images, btn_children, btn_styles = _build_outputs()
-        return images + btn_children + btn_styles + [current_state]
+        return images + btn_children + btn_styles + [current_state, info]
+
+
+    @app.callback(
+            Output('restart-info', 'children'),
+            Input('restart-confirm', 'submit_n_clicks'),    
+            prevent_initial_call=True
+        )
+    def restart_program(_):
+        def _exit_later():
+            time.sleep(1)
+            
+            print('Restart from dashboard')
+            os._exit(3)
+        threading.Thread(target=_exit_later, daemon=True).start()
+        return "redémarrage en cours"
+    
+    app.clientside_callback(
+        """
+        function(n) {
+            if(!n) { return window.dash_clientside.no_update;}
+            setTimeout(function poll(){
+                fetch('/', {cache: 'no-store'})
+                    .then(r => { if (r.ok) { window.location.reload(); } else { throw 0; } })
+                    .catch(() => setTimeout(poll, 1000));
+            }, 4000);
+            return n;
+        }
+        """,
+        Output('restart-dummy', 'data'),
+        Input('restart-confirm', 'submit_n_clicks'),
+        prevent_initial_call=True
+    )
