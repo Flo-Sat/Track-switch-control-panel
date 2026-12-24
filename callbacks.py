@@ -55,8 +55,7 @@ def register_callbacks(app, positions, dashboard_data, triage_data):
         [Output(f'img-{aig_id}', 'src')           for aig_id in positions.keys()] +
         [Output(f'state-btn-{aig_id}', 'children') for aig_id in positions.keys()] +
         [Output(f'state-btn-{aig_id}', 'style')    for aig_id in positions.keys()] +
-        [Output('aiguillages-state', 'data'),
-         Output('output-info', 'children')],
+        [Output('aiguillages-state', 'data')],
         [Input(f'btn-{aig_id}', 'n_clicks')        for aig_id in positions.keys()] +
         [Input(f'state-btn-{aig_id}', 'n_clicks')  for aig_id in positions.keys()] +
         [Input(f'triage-btn-{key}', 'n_clicks')    for key in triage_data.keys()],
@@ -94,7 +93,7 @@ def register_callbacks(app, positions, dashboard_data, triage_data):
 
         if not ctx.triggered:
             images, btn_children, btn_styles = _build_outputs()
-            return images + btn_children + btn_styles + [current_state, ""]
+            return images + btn_children + btn_styles + [current_state]
 
         button_id = ctx.triggered[0]['prop_id'].split('.')[0]
 
@@ -109,7 +108,6 @@ def register_callbacks(app, positions, dashboard_data, triage_data):
                 _pulse_aig(aig_id, target_devie)
                 if i < nb - 1:
                     time.sleep(INTER_PULSE_DELAY)
-            info = f"Route {triage_key} activée ({nb} aiguillages)"
 
         # --- Bouton aiguillage individuel ---
         else:
@@ -120,7 +118,6 @@ def register_callbacks(app, positions, dashboard_data, triage_data):
             current_state[aiguillage_id] = not current_state[aiguillage_id]
             devie = current_state[aiguillage_id]
             _pulse_aig(aiguillage_id, devie)
-            info = f"Aiguillage {aiguillage_id} → {'dévié' if devie else 'droit'}"
 
         images, btn_children, btn_styles = _build_outputs()
-        return images + btn_children + btn_styles + [current_state, info]
+        return images + btn_children + btn_styles + [current_state]

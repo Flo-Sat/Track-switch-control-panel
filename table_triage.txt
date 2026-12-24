@@ -7,7 +7,6 @@ T74;aig704:d,aig703:v,aig701:v,aig607:v,aig606:v
 T73;aig703:d,aig701:v,aig607:v,aig606:v
 T72;aig702:v,aig701:d,aig607:v,aig606:v
 T71;aig702:d,aig701:d,aig607:v,aig606:v
-T8X;aig823:v,aig822:v,aig821:v
 T83;aig823:d,aig822:v,aig821:v
-T82;aig822:v,aig821:v
-T81;aig821:v
+T82;aig823:v,aig822:v,aig821:v
+T81;aig822:d,aig821:v

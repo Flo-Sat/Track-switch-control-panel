@@ -44,71 +44,93 @@ STATE_BTN_DEVIE = {
     'box-shadow': '0 0 10px rgba(40,167,69,0.5)'
 }
 
+STATE_HEADER_STYLE = {
+    'font-weight': 'bold', 'font-size': '12px', 'text-align': 'center',
+    'color': '#495057', 'border-bottom': '2px solid #dee2e6', 'padding-bottom': '4px'
+}
+STATE_SLOT_LABEL_STYLE = {
+    'font-size': '11px', 'color': '#888', 'text-align': 'right',
+    'padding-right': '6px', 'align-self': 'center'
+}
+# Emplacement vide (aucun aiguillage affecté) : même taille qu'un bouton
+STATE_EMPTY_SLOT_STYLE = {'width': '85px', 'min-height': '58px', 'margin': '4px'}
+
+# Les 8 sorties d'une puce (une par bit)
+STATE_SLOTS = [1 << b for b in range(8)]
+
+
+def _state_button(aig_id):
+    return html.Div(
+        html.Button(
+            [html.Div(aig_id, style={'font-weight': 'bold', 'font-size': '13px'}),
+             html.Div('DROIT', style={'font-size': '10px', 'margin-top': '4px'})],
+            id=f'state-btn-{aig_id}',
+            n_clicks=0,
+            style=STATE_BTN_DROIT
+        ),
+        style={'margin': '4px'}
+    )
+
+
 def create_state_tab(positions, dashboard_data):
-    """Crée un onglet avec une colonne par puce I2C, boutons cliquables."""
-    # Grouper par I2C, trié par adresse_spec
-    by_i2c = {}
+    """Grille : une colonne par puce I2C, une ligne par sortie (bit).
+    Les sorties non affectées restent vides ; les doublons sont listés en dessous."""
+    # Grouper par (I2C, spec)
+    by_slot = {}
     for aig_id, data in dashboard_data.items():
-        i2c = data['i2c']
-        if i2c not in by_i2c:
-            by_i2c[i2c] = []
-        by_i2c[i2c].append((aig_id, data['spec']))
+        by_slot.setdefault((data['i2c'], data['spec']), []).append(aig_id)
 
-    # Aiguillages sans mapping I2C → colonne "?" à part
-    mapped = set(dashboard_data.keys())
-    unmapped = [aig_id for aig_id in positions.keys() if aig_id not in mapped]
+    i2c_addrs = sorted({i2c for i2c, _ in by_slot})
+    # Sorties standard + éventuelles valeurs hors standard présentes dans le mapping
+    slots = sorted(set(STATE_SLOTS) | {spec for _, spec in by_slot})
 
-    columns = []
-    for i2c_addr in sorted(by_i2c.keys()):
-        aigs = sorted(by_i2c[i2c_addr], key=lambda x: x[1])
-        buttons = [
-            html.Div(
-                html.Button(
-                    [html.Div(aig_id, style={'font-weight': 'bold', 'font-size': '13px'}),
-                     html.Div('DROIT', style={'font-size': '10px', 'margin-top': '4px'})],
-                    id=f'state-btn-{aig_id}',
-                    n_clicks=0,
-                    style=STATE_BTN_DROIT
-                ),
-                style={'margin': '4px'}
-            )
-            for aig_id, _ in aigs
-        ]
-        columns.append(html.Div(
-            [html.Div(i2c_addr, style={
-                'font-weight': 'bold', 'font-size': '12px', 'text-align': 'center',
-                'margin-bottom': '8px', 'color': '#495057',
-                'border-bottom': '2px solid #dee2e6', 'padding-bottom': '4px'
-            })] + buttons,
-            style={'display': 'flex', 'flex-direction': 'column',
-                   'margin': '10px', 'min-width': '100px'}
-        ))
+    # Aiguillages sans mapping I2C → colonne "—" à part
+    unmapped = [aig_id for aig_id in positions.keys() if aig_id not in dashboard_data]
 
+    cells = [html.Div()]  # coin haut-gauche
+    cells += [html.Div(addr, style=STATE_HEADER_STYLE) for addr in i2c_addrs]
+    for spec in slots:
+        cells.append(html.Div(f'0x{spec:02X}', style=STATE_SLOT_LABEL_STYLE))
+        for addr in i2c_addrs:
+            aigs = by_slot.get((addr, spec), [])
+            if aigs:
+                cells.append(html.Div([_state_button(a) for a in aigs]))
+            else:
+                cells.append(html.Div(style=STATE_EMPTY_SLOT_STYLE))
+
+    grid = html.Div(cells, style={
+        'display': 'grid',
+        'grid-template-columns': f'auto repeat({len(i2c_addrs)}, 100px)',
+        'column-gap': '10px', 'align-items': 'start', 'justify-items': 'center'
+    })
+
+    parts = [grid]
     if unmapped:
-        buttons = [
-            html.Div(
-                html.Button(
-                    [html.Div(aig_id, style={'font-weight': 'bold', 'font-size': '13px'}),
-                     html.Div('DROIT', style={'font-size': '10px', 'margin-top': '4px'})],
-                    id=f'state-btn-{aig_id}',
-                    n_clicks=0,
-                    style=STATE_BTN_DROIT
-                ),
-                style={'margin': '4px'}
-            )
-            for aig_id in unmapped
-        ]
-        columns.append(html.Div(
-            [html.Div('—', style={
-                'font-weight': 'bold', 'font-size': '12px', 'text-align': 'center',
-                'margin-bottom': '8px', 'color': '#adb5bd',
-                'border-bottom': '2px solid #dee2e6', 'padding-bottom': '4px'
-            })] + buttons,
+        parts.append(html.Div(
+            [html.Div('—', style={**STATE_HEADER_STYLE, 'color': '#adb5bd'})]
+            + [_state_button(a) for a in unmapped],
             style={'display': 'flex', 'flex-direction': 'column',
-                   'margin': '10px', 'min-width': '100px'}
+                   'margin-left': '20px', 'min-width': '100px'}
         ))
 
-    return html.Div(columns, style={'display': 'flex', 'flex-wrap': 'wrap', 'padding': '20px'})
+    # Doublons : plusieurs aiguillages sur la même sortie
+    doublons = [(addr, spec, aigs) for (addr, spec), aigs in sorted(by_slot.items())
+                if len(aigs) > 1]
+    if doublons:
+        dup_text = html.Div(
+            [html.Div('Doublons détectés :', style={'font-weight': 'bold'})]
+            + [html.Div(f'{addr} / 0x{spec:02X} : {", ".join(aigs)}')
+               for addr, spec, aigs in doublons],
+            style={'color': '#dc3545', 'font-size': '14px', 'margin-top': '15px'}
+        )
+    else:
+        dup_text = html.Div('Aucun doublon.',
+                            style={'color': '#6c757d', 'font-size': '14px', 'margin-top': '15px'})
+
+    return html.Div([
+        html.Div(parts, style={'display': 'flex', 'align-items': 'flex-start'}),
+        dup_text,
+    ], style={'padding': '20px'})
 
 
 def create_i2c_tabs(dashboard_data):
@@ -162,18 +184,18 @@ TRIAGE_BTN_STYLE = {
 }
 
 
-def create_triage_column(triage_data):
-    """Colonne de boutons T75→T71 pour le tableau de triage."""
-    keys_sorted = sorted(triage_data.keys(), reverse=True)  # T75 en haut
+def create_triage_row(triage_data):
+    """Rangée de boutons T75→T71 pour le tableau de triage, sous la planche."""
+    keys_sorted = sorted(triage_data.keys(), reverse=True)  # T75 à gauche
     buttons = [
         html.Button(key, id=f'triage-btn-{key}', n_clicks=0, style=TRIAGE_BTN_STYLE)
         for key in keys_sorted
     ]
     return html.Div(buttons, style={
-        'display': 'flex', 'flex-direction': 'column',
+        'display': 'flex', 'flex-direction': 'row',
+        'justify-content': 'center',
         'gap': '10px', 'padding': '10px',
-        'align-self': 'flex-start', 'margin-top': '10px',
-        'width': '90px'
+        'margin-top': '10px'
     })
 
 
@@ -204,14 +226,12 @@ def layout(positions, dashboard_data, triage_data):
                 label="Niveau -1",
                 tab_id="-1",
                 children=[html.Div([
-                    # Spacer gauche = même largeur que la colonne triage (symétrie)
-                    html.Div(style={'width': '90px', 'flex-shrink': '0'}),
                     # Image planche avec boutons aiguillages
                     html.Div(
                         style={
                             'position': 'relative',
                             'width': '1050px', 'height': '620px',
-                            'background-image': 'url("assets/planche basse2025.png")',
+                            'background-image': 'url("assets/planche basse2026.png")',
                             'background-size': 'contain',
                             'background-repeat': 'no-repeat',
                             'background-position': 'top-left',
@@ -222,12 +242,12 @@ def layout(positions, dashboard_data, triage_data):
                               for aig_id, pos in positions.items() if pos["table"] == "b"]
                         ]
                     ),
-                    # Colonne boutons triage
-                    create_triage_column(triage_data),
+                    # Rangée boutons triage (sous la planche)
+                    create_triage_row(triage_data),
                 ], style={
                     'display': 'flex',
-                    'justify-content': 'center',
-                    'align-items': 'flex-start'
+                    'flex-direction': 'column',
+                    'align-items': 'center'
                 })]
             ),
             dbc.Tab(
@@ -236,10 +256,6 @@ def layout(positions, dashboard_data, triage_data):
                 children=[create_state_tab(positions, dashboard_data)]
             ),
         ]),
-        html.Div(
-            id='output-info',
-            style={'margin-top': '10px', 'text-align': 'center', 'font-size': '16px'}
-        ),
         html.Div([
             dcc.ConfirmDialogProvider(
                 html.Button('Redémarrer le programme', className='btn btn-outline-danger btn-sm'),
