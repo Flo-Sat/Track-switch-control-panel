@@ -240,6 +240,16 @@ def layout(positions, dashboard_data, triage_data):
             id='output-info',
             style={'margin-top': '10px', 'text-align': 'center', 'font-size': '16px'}
         ),
+        html.Div([
+            dcc.ConfirmDialogProvider(
+                html.Button('Redémarrer le programme', className='btn btn-outline-danger btn-sm'),
+                id='restart-confirm',
+                message="Redémarrer le programme ?\n\nLes fichiers de config seront relus "
+                        "et tous les aiguillages remis en position droite.",
+            ),
+            html.Div(id='restart-info', style={'margin-top': '6px', 'font-size': '14px'}),
+            dcc.Store(id='restart-dummy'),
+        ], style={'margin-top': '20px', 'text-align': 'center'}),
     ])
 
     return layout

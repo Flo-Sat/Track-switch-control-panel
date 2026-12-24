@@ -1,3 +1,5 @@
+import os
+import threading
 import time
 import dash
 from dash import html, Input, Output, State
@@ -13,6 +15,41 @@ def register_callbacks(app, positions, dashboard_data, triage_data):
 
     i2c_manager.init_com(dashboard_data)
     i2c_manager.reset_all(dashboard_data,positions)
+
+    # --- Redémarrage du programme ---
+    # Le processus se termine avec le code 3, ce qui le fait relancer :
+    #  - par systemd si le service a Restart=always (ou on-failure)
+    #  - par le reloader Werkzeug si app.run(debug=True) (code 3 = "redémarre-moi")
+    @app.callback(
+        Output('restart-info', 'children'),
+        Input('restart-confirm', 'submit_n_clicks'),
+        prevent_initial_call=True
+    )
+    def restart_program(_):
+        def _exit_later():
+            time.sleep(1)  # laisse le temps à la réponse HTTP de partir
+            print('Redémarrage demandé depuis le dashboard')
+            os._exit(3)
+        threading.Thread(target=_exit_later, daemon=True).start()
+        return "Redémarrage en cours… la page se rechargera automatiquement."
+
+    # Côté navigateur : attend que le serveur réponde de nouveau, puis recharge la page
+    app.clientside_callback(
+        """
+        function(n) {
+            if (!n) { return window.dash_clientside.no_update; }
+            setTimeout(function poll() {
+                fetch('/', {cache: 'no-store'})
+                    .then(r => { if (r.ok) { window.location.reload(); } else { throw 0; } })
+                    .catch(() => setTimeout(poll, 1000));
+            }, 4000);
+            return n;
+        }
+        """,
+        Output('restart-dummy', 'data'),
+        Input('restart-confirm', 'submit_n_clicks'),
+        prevent_initial_call=True
+    )
 
     @app.callback(
         [Output(f'img-{aig_id}', 'src')           for aig_id in positions.keys()] +
